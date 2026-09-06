@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>澄海录像阅读器</title>
+    <link rel="icon" type="image/png" href="./icon.png?v=2" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <img class="brand-logo" src="./icon.png?v=2" alt="" />
+          <div class="brand-copy">
+            <div class="brand-title">澄海3C</div>
+            <div class="brand-sub">录像阅读器  /  REPLAY READER</div>
+          </div>
+        </div>
+
+        <label class="search-box">
+          <input id="librarySearch" type="search" placeholder="搜索录像或玩家…" autocomplete="off" spellcheck="false" />
+        </label>
+
+        <div class="library-nav">
+          <div class="library-row">
+            <span>本地录像</span>
+            <strong id="treeMeta">0</strong>
+          </div>
+        </div>
+
+        <div class="dir-head">
+          <span>录像目录</span>
+          <div class="dir-head-actions">
+            <button id="dirUp" type="button" title="上一级">上一级</button>
+            <button id="manageRoot" type="button">管理</button>
+          </div>
+        </div>
+        <div id="rootLabel" class="dir-path">本地目录</div>
+
+        <div id="tree" class="tree"></div>
+
+        <div class="sidebar-foot">
+          <button id="refreshTree" class="ghost-button" type="button">刷新录像库</button>
+          <div class="sidebar-note">目录设置    ·    本地文件</div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <header class="content-head">
+          <div class="title-block">
+            <div id="replayPath" class="breadcrumb">录像库</div>
+            <h2 id="replayTitle">等待选择录像</h2>
+          </div>
+          <div class="head-actions">
+            <div id="statusPill" class="parse-status">空闲</div>
+            <div class="theme-switch" role="group" aria-label="界面风格">
+              <button id="themeLight" type="button" data-theme-value="light">明亮</button>
+              <button id="themeDark" type="button" data-theme-value="dark">深色</button>
+            </div>
+          </div>
+        </header>
+
+        <div id="noticeBar" class="notice-bar" hidden></div>
+
+        <section class="summary-strip" aria-label="比赛概览">
+          <div class="summary-item">
+            <span class="label" id="summaryMatchup">比赛结果</span>
+            <strong id="summaryResult">-</strong>
+          </div>
+          <div class="summary-item">
+            <span class="label">地图</span>
+            <strong id="summaryMap">-</strong>
+          </div>
+          <div class="summary-item">
+            <span class="label">比赛时长</span>
+            <strong id="summaryDuration">-</strong>
+          </div>
+          <div class="summary-item">
+            <span class="label">游戏版本</span>
+            <strong id="summaryVersion">-</strong>
+          </div>
+          <div class="summary-item">
+            <span class="label">文件大小</span>
+            <strong id="summarySize">-</strong>
+          </div>
+        </section>
+
+        <div class="main-grid">
+          <section class="panel apm-panel">
+            <div class="section-head">
+              <h3>APM 趋势</h3>
+              <div class="apm-tabs">
+                <button class="apm-tab active" data-action="apm-mode" data-mode="faction" type="button">阵营对比</button>
+                <button class="apm-tab" data-action="apm-mode" data-mode="player" type="button">玩家明细</button>
+              </div>
+            </div>
+            <div id="apmStats" class="apm-stats"></div>
+            <div id="apmEmpty" class="empty-state" hidden>本局无有效操作，不绘制 APM 曲线。</div>
+            <div class="chart-wrap" id="apmChartWrap">
+              <canvas id="apmChart" width="1200" height="320"></canvas>
+              <div id="apmTooltip" class="apm-tooltip" hidden></div>
+            </div>
+            <div id="apmNote" class="apm-note"></div>
+          </section>
+
+          <section class="panel players-panel">
+            <div class="players-head">
+              <h3>参赛玩家</h3>
+              <div class="players-meta">
+                <span id="playerCount">0 人</span>
+                <span>APM</span>
+              </div>
+            </div>
+            <div class="team-section">
+              <div class="team-head">
+                <span class="team-name">光明阵营</span>
+                <span id="teamLightMeta" class="section-meta"></span>
+              </div>
+              <div id="playerRowsLight" class="player-list"></div>
+            </div>
+            <div class="team-section">
+              <div class="team-head">
+                <span class="team-name">黑暗阵营</span>
+                <span id="teamDarkMeta" class="section-meta"></span>
+              </div>
+              <div id="playerRowsDark" class="player-list"></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel chat-panel">
+          <div class="chat-col">
+            <div class="mini-head">聊天记录</div>
+            <div id="chatList" class="event-list"></div>
+          </div>
+          <div class="chat-col">
+            <div class="mini-head">离场事件</div>
+            <div id="leaveList" class="event-list"></div>
+          </div>
+        </section>
+
+        <footer class="app-foot">
+          <span id="footerLeft">本地录像</span>
+          <span id="footerRight">澄海3C  /  录像分析工作台</span>
+        </footer>
+      </main>
+    </div>
+
+    <div id="settingsModal" class="modal" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>目录设置</h3>
+          <button id="closeSettings" class="icon-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <form id="rootForm" class="root-form">
+          <label class="field-label" for="rootInput">录像目录</label>
+          <div class="field-row">
+            <input id="rootInput" type="text" spellcheck="false" />
+            <button id="browseRoot" type="button">浏览</button>
+          </div>
+          <div class="modal-actions">
+            <button id="cancelSettings" type="button" class="secondary-button">取消</button>
+            <button type="submit" class="primary-button">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

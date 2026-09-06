@@ -1,0 +1,15 @@
+{
+  "name": "replay-reader",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "launcher": "node scripts/build-launcher.mjs",
+    "postinstall": "node scripts/ensure-electron.mjs"
+  },
+  "devDependencies": {
+    "electron": "^43.4.1"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+data/cache/
+data/name-index.json
+data/settings.json
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
