@@ -1,0 +1,37 @@
+# ReplayReader 协作说明
+
+只维护本仓库：https://github.com/yucaiasphp/ReplayReader.git  
+不要改动其他项目。
+
+## 推送约定
+
+- 改完代码后：更新下面「工作记录」，本地提交。
+- **只有用户明确说「推送」时**才 `git push` 到 GitHub。
+- 令牌放在本地 `.github-token`（已 gitignore），**禁止**写进仓库文件、提交记录或远程地址。
+- 推送只用这个仓库：`origin` = `https://github.com/yucaiasphp/ReplayReader.git`，分支 `main`。
+
+推送方式（不把令牌写入 `git remote`）：
+
+```bash
+TOKEN=$(Get-Content .github-token -Raw).Trim()
+git -c credential.helper= push "https://yucaiasphp:${TOKEN}@github.com/yucaiasphp/ReplayReader.git" main
+```
+
+## 不要提交
+
+- `node_modules/`
+- `data/cache/`、`data/name-index.json`、`data/settings.json`（含本机录像路径）
+- `.github-token`
+
+## 工作记录
+
+### 2026-09-06
+
+- 默认窗口缩小后再回升 10%，正文字号略放大。
+- 去掉「导入录像」「打开所在目录」「已取消」状态、「最近打开」「收藏录像」。
+- 左侧标题改为「澄海3C」；目录改为可上一级的资源管理器式浏览。
+- 录像列表始终显示路径（至少到年份）；文件名较大、路径较小。
+- 修复检索：全库搜玩家名，首次建立本地玩家名索引（不再只搜已点开的缓存）。
+- 侧栏 / 窗口 / `澄海录像阅读器.exe` 图标换成狮首 LOGO。
+- 初始化 git，首次提交并推送到 `yucaiasphp/ReplayReader` 的 `main`。
+- 增加本文件与 `.github-token` 本地推送约定（令牌不入库）。
