@@ -476,7 +476,9 @@ function renderFileRow(node) {
 function renderTree() {
   const children = childrenOfCurrent();
   const scopedFiles = sortReplayFiles(
-    collectFiles(searchQuery() ? state.tree?.tree : children)
+    searchQuery()
+      ? collectFiles(state.tree?.tree)
+      : (children || []).filter((node) => node.kind === "file")
   );
   if (els.treeMeta) {
     if (state.loadingTree) els.treeMeta.textContent = "…";
