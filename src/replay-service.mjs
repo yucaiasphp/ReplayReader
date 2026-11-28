@@ -24,7 +24,7 @@ function sortNodes(nodes) {
   }
 }
 
-const CACHE_VERSION = "v17-commanded-unit";
+const CACHE_VERSION = "v18-custom-hero";
 const NAME_INDEX_VERSION = "v1-player-names";
 
 function cacheFileName(key) {

@@ -79,8 +79,8 @@ function objectKeyOf(command) {
  * Replay orders do not name the caster. 0x19 does: it pairs a unit
  * FourCC with an object id, and later 0x16 selections use that object
  * id. Spells cast while a unit is the active subgroup belong to it.
- * Chenghai's blood mage is H00F, not Hblm; the spell FourCC only
- * confirms the custom unit.
+ * Chenghai's blood mage is H00F, not Hblm. A custom spell is named by
+ * the hero skill bar it sits on, not by the engine spell it was cloned from.
  */
 function trackCommandedUnits(timeslots, sideByPlayer) {
   const objectType = new Map();
