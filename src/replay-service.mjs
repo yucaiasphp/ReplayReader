@@ -24,7 +24,7 @@ function sortNodes(nodes) {
   }
 }
 
-const CACHE_VERSION = "v15-unowned-hotkey";
+const CACHE_VERSION = "v16-hero-either-signal";
 const NAME_INDEX_VERSION = "v1-player-names";
 
 function cacheFileName(key) {

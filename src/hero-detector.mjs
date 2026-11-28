@@ -64,30 +64,58 @@ function heroRecord(heroId, appearTimeMs, count, extra = {}) {
   };
 }
 
+// Own casts. Hotkey heroes often never emit a 0x19 subgroup select.
+const ABILITY_OWNED = 8;
+// Subgroup selects across a full game. Ally clicks stay under this.
+// Chenghai replaces many hero spells with custom FourCCs, so a hero
+// the player actually controls can have hundreds of selects and no
+// mapped ability.
+const UNIT_OWNED = 100;
+const MIXED_UNIT = 40;
+const MIXED_ABILITY = 4;
+// Most-selected unit. Custom-skill mains are sometimes selected only
+// a few dozen times, still well above stray clicks on someone else.
+const MAIN_UNIT = 25;
+
+function mergeHero(unit, ability) {
+  const base = unit ?? ability;
+  return {
+    ...base,
+    appearTimeMs: Math.min(unit?.appearTimeMs ?? Infinity, ability?.appearTimeMs ?? Infinity),
+    count: unit?.count || ability?.count || 0,
+  };
+}
+
 function pickHeroes(unitHeroes, abilityHeroes) {
+  const accepted = new Map();
+  const take = (id) => {
+    if (accepted.has(id)) return;
+    const unit = unitHeroes.get(id);
+    const ability = abilityHeroes.get(id);
+    if (!unit && !ability) return;
+    accepted.set(id, mergeHero(unit, ability));
+  };
+
+  for (const [id, hero] of abilityHeroes) {
+    if (hero.count >= ABILITY_OWNED) take(id);
+  }
+  for (const [id, hero] of unitHeroes) {
+    const abilityCount = abilityHeroes.get(id)?.count ?? 0;
+    if (hero.count >= UNIT_OWNED || (hero.count >= MIXED_UNIT && abilityCount >= MIXED_ABILITY)) {
+      take(id);
+    }
+  }
+
   const unitList = [...unitHeroes.values()].sort((a, b) => b.count - a.count);
   const primary = unitList[0];
-  // Hotkey players in short games often emit only a handful of 0x19
-  // subgroup selects. Two own-hero selects is enough to beat random
-  // clicks on shops/creeps; do not throw that evidence away and fall
-  // through to abilities.
-  if (primary && primary.count >= 2) {
-    const heroes = [];
-    for (const hero of unitList) {
-      if (hero.id === primary.id) {
-        heroes.push(hero);
-        continue;
-      }
-      // Later heroes (2nd/3rd) are selected far less than the first.
-      // Require skill usage plus some own-unit selects so clicking
-      // someone else's hero does not count as ownership.
-      const ability = abilityHeroes.get(hero.id);
-      if (ability && ability.count >= 8 && hero.count >= 5) {
-        heroes.push(hero);
-      }
-    }
-    return heroes.sort((a, b) => a.appearTimeMs - b.appearTimeMs);
+  if (primary && primary.count >= MAIN_UNIT) take(primary.id);
+
+  if (accepted.size) {
+    return [...accepted.values()].sort((a, b) => a.appearTimeMs - b.appearTimeMs);
   }
+
+  // Short games and players who barely touch the subgroup key.
+  if (primary && primary.count >= 2) return [primary];
   return [...abilityHeroes.values()]
     .filter((hero) => hero.count >= 2)
     .sort((a, b) => a.appearTimeMs - b.appearTimeMs);
@@ -156,7 +184,8 @@ function assignUnownedHeroes(players, unitMaps, sideByPlayer) {
 }
 
 /**
- * Identify Chenghai 3C heroes from selected hero units, then ability FourCCs.
+ * Identify Chenghai 3C heroes from subgroup selects and ability FourCCs.
+ * Either signal is enough when it is strong. See pickHeroes.
  */
 export function detectHeroes(nwgBuffer, sideByPlayer = {}) {
   const w3gOffset = findW3gOffset(nwgBuffer);
