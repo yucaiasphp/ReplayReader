@@ -64,61 +64,133 @@ function heroRecord(heroId, appearTimeMs, count, extra = {}) {
   };
 }
 
-// Own casts. Hotkey heroes often never emit a 0x19 subgroup select.
-const ABILITY_OWNED = 8;
-// Subgroup selects across a full game. Ally clicks stay under this.
-// Chenghai replaces many hero spells with custom FourCCs, so a hero
-// the player actually controls can have hundreds of selects and no
-// mapped ability.
-const UNIT_OWNED = 100;
-const MIXED_UNIT = 40;
-const MIXED_ABILITY = 4;
-// Most-selected unit. Custom-skill mains are sometimes selected only
-// a few dozen times, still well above stray clicks on someone else.
-const MAIN_UNIT = 25;
+// Orders issued while this unit was the active subgroup.
+// Clicking someone else's hero rarely stays selected long enough to
+// reach this. A hero that is actually played does.
+const COMMAND_OWNED = 80;
+// Known hero spells cast from a custom Chenghai unit.
+const SPELL_OWNED = 4;
 
-function mergeHero(unit, ability) {
-  const base = unit ?? ability;
-  return {
-    ...base,
-    appearTimeMs: Math.min(unit?.appearTimeMs ?? Infinity, ability?.appearTimeMs ?? Infinity),
-    count: unit?.count || ability?.count || 0,
-  };
+function objectKeyOf(command) {
+  return command.objectKey || command.objects?.[0] || "";
 }
 
-function pickHeroes(unitHeroes, abilityHeroes) {
-  const accepted = new Map();
-  const take = (id) => {
-    if (accepted.has(id)) return;
-    const unit = unitHeroes.get(id);
-    const ability = abilityHeroes.get(id);
-    if (!unit && !ability) return;
-    accepted.set(id, mergeHero(unit, ability));
-  };
+/**
+ * Replay orders do not name the caster. 0x19 does: it pairs a unit
+ * FourCC with an object id, and later 0x16 selections use that object
+ * id. Spells cast while a unit is the active subgroup belong to it.
+ * Chenghai's blood mage is H00F, not Hblm; the spell FourCC only
+ * confirms the custom unit.
+ */
+function trackCommandedUnits(timeslots, sideByPlayer) {
+  const objectType = new Map();
+  const active = new Map();
+  const byPlayer = new Map();
 
-  for (const [id, hero] of abilityHeroes) {
-    if (hero.count >= ABILITY_OWNED) take(id);
+  function ensure(pid, unit, timeMs) {
+    let units = byPlayer.get(pid);
+    if (!units) {
+      units = new Map();
+      byPlayer.set(pid, units);
+    }
+    let rec = units.get(unit);
+    if (!rec) {
+      rec = { commands: 0, appearTimeMs: timeMs, lastTimeMs: timeMs, spells: new Map() };
+      units.set(unit, rec);
+    }
+    rec.appearTimeMs = Math.min(rec.appearTimeMs, timeMs);
+    rec.lastTimeMs = Math.max(rec.lastTimeMs, timeMs);
+    return rec;
   }
-  for (const [id, hero] of unitHeroes) {
-    const abilityCount = abilityHeroes.get(id)?.count ?? 0;
-    if (hero.count >= UNIT_OWNED || (hero.count >= MIXED_UNIT && abilityCount >= MIXED_ABILITY)) {
-      take(id);
+
+  for (const slot of timeslots ?? []) {
+    for (const block of slot.actionBlocks ?? []) {
+      const pid = String(block.playerId);
+      const commands = block.commands ?? parseActionBlock(Buffer.from(block.hex, "hex"));
+      for (const command of commands) {
+        if (command.id === 0x19 && command.itemId && objectKeyOf(command)) {
+          objectType.set(objectKeyOf(command), command.itemId);
+          active.set(pid, command.itemId);
+          continue;
+        }
+        if (command.id === 0x16 && command.mode === 1) {
+          const known = (command.objects ?? []).map((key) => objectType.get(key)).find(Boolean);
+          active.set(pid, known || "");
+          continue;
+        }
+        if (command.id < 0x10 || command.id > 0x14) continue;
+        const unit = active.get(pid);
+        if (!unit) continue;
+        const rec = ensure(pid, unit, slot.timeMs);
+        rec.commands += 1;
+        if (!command.itemId) continue;
+        const heroId = resolveAbilityHeroId(command.itemId, sideByPlayer[pid] ?? "");
+        if (!heroId) continue;
+        rec.spells.set(heroId, (rec.spells.get(heroId) || 0) + 1);
+      }
     }
   }
 
-  const unitList = [...unitHeroes.values()].sort((a, b) => b.count - a.count);
-  const primary = unitList[0];
-  if (primary && primary.count >= MAIN_UNIT) take(primary.id);
+  return byPlayer;
+}
 
-  if (accepted.size) {
-    return [...accepted.values()].sort((a, b) => a.appearTimeMs - b.appearTimeMs);
+function spellMajority(spells) {
+  let topId = "";
+  let top = 0;
+  let second = 0;
+  for (const [heroId, count] of spells) {
+    if (count > top) {
+      second = top;
+      top = count;
+      topId = heroId;
+    } else if (count > second) {
+      second = count;
+    }
+  }
+  if (!topId || top < SPELL_OWNED || top < second * 3) return null;
+  return { heroId: topId, count: top };
+}
+
+function playedLongEnough(rec) {
+  return rec.commands >= COMMAND_OWNED && rec.lastTimeMs - rec.appearTimeMs >= 60_000;
+}
+
+function heroesFromCommands(unitRecs) {
+  const heroes = new Map();
+  const add = (heroId, appearTimeMs, commands) => {
+    const existing = heroes.get(heroId);
+    if (!existing) {
+      const rec = heroRecord(heroId, appearTimeMs, commands);
+      if (rec) heroes.set(heroId, rec);
+      return;
+    }
+    existing.count += commands;
+    existing.appearTimeMs = Math.min(existing.appearTimeMs, appearTimeMs);
+  };
+
+  let bestKnown = null;
+  for (const [unit, rec] of unitRecs ?? []) {
+    const known = resolveUnitHeroId(unit);
+    if (known) {
+      const ownSpells = rec.spells.get(known) || 0;
+      if (ownSpells >= SPELL_OWNED || playedLongEnough(rec)) {
+        add(known, rec.appearTimeMs, rec.commands);
+      }
+      if (!bestKnown || rec.commands > bestKnown.commands) {
+        bestKnown = { heroId: known, ...rec };
+      }
+      continue;
+    }
+    if (!playedLongEnough(rec)) continue;
+    const bound = spellMajority(rec.spells);
+    if (bound) add(bound.heroId, rec.appearTimeMs, rec.commands);
   }
 
-  // Short games and players who barely touch the subgroup key.
-  if (primary && primary.count >= 2) return [primary];
-  return [...abilityHeroes.values()]
-    .filter((hero) => hero.count >= 2)
-    .sort((a, b) => a.appearTimeMs - b.appearTimeMs);
+  if (!heroes.size && bestKnown && bestKnown.commands >= 8) {
+    add(bestKnown.heroId, bestKnown.appearTimeMs, bestKnown.commands);
+  }
+
+  return [...heroes.values()].sort((a, b) => a.appearTimeMs - b.appearTimeMs);
 }
 
 function clickTotal(rec) {
@@ -184,8 +256,8 @@ function assignUnownedHeroes(players, unitMaps, sideByPlayer) {
 }
 
 /**
- * Identify Chenghai 3C heroes from subgroup selects and ability FourCCs.
- * Either signal is enough when it is strong. See pickHeroes.
+ * Identify Chenghai 3C heroes by which unit the player actually commands.
+ * Spell FourCCs name a custom unit. Subgroup clicks on someone else do not.
  */
 export function detectHeroes(nwgBuffer, sideByPlayer = {}) {
   const w3gOffset = findW3gOffset(nwgBuffer);
@@ -198,18 +270,17 @@ export function detectHeroes(nwgBuffer, sideByPlayer = {}) {
   });
 
   const events = collectHeroEvents(records.timeslots);
+  const commanded = trackCommandedUnits(records.timeslots, sideByPlayer);
   const players = {};
   const unitMaps = {};
 
-  for (const pid of new Set([...Object.keys(events), ...Object.keys(sideByPlayer)])) {
+  for (const pid of new Set([...Object.keys(events), ...commanded.keys(), ...Object.keys(sideByPlayer)])) {
     const data = events[pid] ?? { abilities: [], units: [] };
     const side = sideByPlayer[pid] ?? "";
-    const unitHeroes = accumulateHeroes(data.units, resolveUnitHeroId, side);
-    const abilityHeroes = accumulateHeroes(data.abilities, resolveAbilityHeroId, side);
-    unitMaps[pid] = unitHeroes;
+    unitMaps[pid] = accumulateHeroes(data.units, resolveUnitHeroId, side);
     players[pid] = {
       playerId: Number(pid),
-      heroes: pickHeroes(unitHeroes, abilityHeroes),
+      heroes: heroesFromCommands(commanded.get(pid)),
     };
   }
 
@@ -251,7 +322,7 @@ export function buildHeroInfo(detectionResults) {
         timeMs: hero.appearTimeMs,
         confidence: hero.inferred ? 0.7 : 0.9,
         selectCount: hero.count,
-        source: hero.inferred ? "ally-unit" : "ability-map",
+        source: hero.inferred ? "ally-unit" : "commanded-unit",
       })),
     };
   }

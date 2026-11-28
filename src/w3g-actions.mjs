@@ -32,6 +32,7 @@ export function parseActionBlock(buf) {
       if (id >= 0x10 && id <= 0x14) {
         const payload = ABILITY_PAYLOAD[id];
         if (pos + payload > buf.length) break;
+        action.flags = buf.readUInt16LE(pos) & 0xff;
         const itemId = fourcc(buf, pos + 2);
         if (isPrintableFourCC(itemId)) action.itemId = itemId;
         if ((id === 0x11 || id === 0x12) && pos + 18 <= buf.length) {
@@ -43,23 +44,31 @@ export function parseActionBlock(buf) {
           }
         }
         pos += payload;
-      } else if (id === 0x16) {
+      } else if (id === 0x16 || id === 0x17) {
         if (pos + 3 > buf.length) break;
         action.mode = buf[pos];
         const count = buf.readUInt16LE(pos + 1);
-        pos += 3 + count * 8;
-      } else if (id === 0x17) {
-        if (pos + 3 > buf.length) break;
-        action.mode = buf[pos];
-        const count = buf.readUInt16LE(pos + 1);
+        const objects = [];
+        let cursor = pos + 3;
+        for (let i = 0; i < count && cursor + 8 <= buf.length; i++) {
+          const objectId1 = buf.readUInt32LE(cursor);
+          const objectId2 = buf.readUInt32LE(cursor + 4);
+          objects.push(`${objectId1.toString(16)}:${objectId2.toString(16)}`);
+          cursor += 8;
+        }
+        action.objects = objects;
         pos += 3 + count * 8;
       } else if (id === 0x18) {
         pos += 2;
       } else if (id === 0x19) {
-        // 1.14b+ / 1.27: ItemID (unit/ability fourcc) + two object IDs
+        // 1.14b+: unit FourCC plus the two object ids of that unit.
+        // Object ids line this FourCC up with later 0x16 selections.
         if (pos + 12 > buf.length) break;
         const itemId = fourcc(buf, pos);
         if (isPrintableFourCC(itemId)) action.itemId = itemId;
+        const objectId1 = buf.readUInt32LE(pos + 4);
+        const objectId2 = buf.readUInt32LE(pos + 8);
+        action.objectKey = `${objectId1.toString(16)}:${objectId2.toString(16)}`;
         pos += 12;
       } else if (id === 0x1a || id === 0x61 || id === 0x66 || id === 0x67) {
         // no payload

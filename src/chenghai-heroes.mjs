@@ -168,6 +168,14 @@ const UNIT_TO_HERO = {
   Hvwd: "ls",
   Nbrn: "es",
   Usyl: "es",
+  // Chenghai replaces some tavern heroes with custom units that keep
+  // the original spells. The replay stores these ids reversed.
+  H00F: "bmg",
+  H00D: "mk",
+  H00B: "pal",
+  U00G: "cl",
+  U00C: "dl",
+  O00K: "bm",
 };
 
 export function resolveAbilityHeroId(itemId, side) {
